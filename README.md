@@ -32,3 +32,7 @@ Open `results/genome_basics.tsv` in a spreadsheet using tabs as the delimiter. T
 A smaller assembly alone does not establish evolutionary genome reduction. Coverage summaries depend on the annotations supplied.
 
 **[Open the step-by-step guide](START_HERE.md)** for installation, input formats, commands and interpretation.
+
+## References
+
+[Software papers and published applications](REFERENCES.md) lists the original publications for each tool and method, links to studies that used them, and explains which references apply to each script.
