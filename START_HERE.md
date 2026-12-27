@@ -1,47 +1,115 @@
-# Genome basics | Local scripts
+# Running the bacterial genome analysis scripts
 
-Start with one assembled DNA FASTA. No species, isolate, reference, sequencing platform or ecological group is preselected. These scripts do not assemble reads, submit sequences online or change the input files.
+Start with an **assembled bacterial genome in DNA FASTA format**. If you have only R1 and R2 FASTQ reads, assemble them first. The scripts run separately. For a first look at one genome, follow steps 1–5. Step 6 requires a matching GFF3 annotation.
 
-## 1. First report
+## 1. Download the repository
 
-Open a Linux, macOS or WSL terminal in the repository directory. Python 3.9 or later is sufficient for this section. Use a fresh output name each time because shell redirection replaces existing files.
+Use Bash on Ubuntu, Linux, WSL or macOS with Git installed. If you already cloned the repository, open that directory and skip cloning.
 
-    python3 basics.py assembly.fasta > basics.tsv
+```bash
+git clone https://github.com/CHERRY-70/bacterial_wgs_analysis.git
+cd bacterial_wgs_analysis
+ls -lh
+```
 
-Replace assembly.fasta with your own path. A .gz suffix is supported. Open the TSV in a spreadsheet using tab as the delimiter. Use assembled FASTA, never FASTQ.
+Check for `basics.py`, `coding.py`, `compare.py`, `dnds.py`, `track.py`, `run_optional.sh` and this guide. Run all commands from the repository directory.
 
-Read assembly_bp, records, longest_bp, N50, L50 and ambiguous_bp first. N50 is the length at which the longest records together reach half the total bases. L50 counts those records. All records and gaps are included. Assembly span can differ from genome size. These measures cannot establish completeness or contamination.
+## 2. Set up Python
 
-DNA representation here means A, C, G and T counts and percentages of all positions. AT and GC percentages use A+C+G+T only. AT composition alone cannot show mutation bias or an evolutionary change.
+The basic FASTA and GFF3 reports use only Python 3.9 or later. For the full Python setup, run these commands once with Conda installed.
 
-## 2. Coding density and pseudogene annotations
+```bash
+conda create -n bacterial_wgs python=3.11 pip -y
+conda activate bacterial_wgs
+python3 -m pip install pyrodigal==3.7.1 biopython==1.89
+```
 
-Use a matching bacterial GFF3 with identical sequence IDs and coordinates. The script checks bounds and IDs, but cannot verify that the underlying bases match. Use the same assembly release.
+In a new terminal, return to the repository directory and run `conda activate bacterial_wgs`. Pyrodigal is used for step 5. Biopython is used for GenBank conversion and pairwise dN/dS.
 
-    python3 basics.py assembly.fasta --gff annotation.gff3 > annotated.tsv
+## 3. Prepare the input and results folders
 
-If no GFF3 is available, an optional prediction can provide a preliminary coding density. In an isolated Python environment install only the extras you need.
+Replace the source path below with the location of your uncompressed assembly. The copy is named `contigs.fasta` so the later commands can be used as written. For gzipped input, keep the `.gz` suffix and adjust the Python commands accordingly.
 
-    python3 -m pip install pyrodigal==3.7.1
-    python3 coding.py assembly.fasta single > predicted.tsv
+```bash
+mkdir -p input results
+cp "/path/to/contigs.fasta" input/contigs.fasta
+ls -lh input/
+```
 
-Select single for single-genome training on a sufficiently long isolate assembly. The alternative meta uses pretrained models. No automatic fallback. Partial calls count toward coverage and are not pseudogene calls.
+Keep your input and results folders local. This repository is public. Use fresh filenames for each assembly because `cp` and `>` can overwrite previous files.
+
+## 4. Generate the basic genome report
+
+```bash
+python3 basics.py input/contigs.fasta > results/genome_basics.tsv
+column -t -s $'\t' results/genome_basics.tsv
+```
+
+If `column` is unavailable or the table is too wide, open the TSV in a spreadsheet with tab as the delimiter. The first row contains field names and the second contains values.
+
+| Field | Meaning |
+|---|---|
+| `records` | Number of FASTA sequences |
+| `assembly_bp` | Total sequence length in bases, including ambiguous positions |
+| `longest_bp` | Longest sequence in bases |
+| `N50` | Sequence length at which the longest records together reach half the assembly span |
+| `L50` | Number of records needed to reach that point |
+| `ambiguous_bp` | Positions other than A, C, G and T |
+| `AT_pct`, `GC_pct` | Percentages among A, C, G and T positions |
+| `A_bp`, `C_bp`, `G_bp`, `T_bp` | Individual nucleotide counts |
+| Fields ending in `_pct_all` | Each nucleotide as a percentage of all positions |
+
+Assembly span can differ from genome size. These statistics cannot establish completeness, contamination or evolutionary changes in AT bias.
+
+## 5. Estimate coding density from FASTA
+
+For a sufficiently long single-isolate assembly, use single-genome training. If you prefer to use existing CDS annotations, skip to step 6.
+
+```bash
+python3 coding.py input/contigs.fasta single > results/coding_density.tsv
+column -t -s $'\t' results/coding_density.tsv
+```
+
+The report gives the predicted CDS count, partial CDS count, total bases covered by predicted CDS and predicted coding percentage. Overlaps count once. Partial calls contribute to coverage and do not establish pseudogenes. The alternative `meta` mode uses pretrained models and must be selected explicitly.
+
+## 6. Use matching annotations
+
+Use a bacterial GFF3 from the same assembly release with matching sequence IDs and coordinates. The script checks IDs and bounds but cannot verify that the underlying bases match.
+
+```bash
+cp "/path/to/annotation.gff3" input/annotation.gff3
+python3 basics.py input/contigs.fasta --gff input/annotation.gff3 > results/annotated_genome.tsv
+column -t -s $'\t' results/annotated_genome.tsv
+```
+
+This report adds the annotated CDS count, coding density, bases outside CDS, AT percentages inside and outside CDS, and explicitly marked pseudogene counts.
 
 Coding percentage = 100 × union of CDS bases / assembly span. A shared ID counts once for multipart CDS. Rows without IDs count separately. The GFF3 parser excludes CDS explicitly marked pseudo or pseudogene and CDS with a directly marked gene parent. It expects bacterial gene-to-CDS relationships. It does not infer gene disruption or follow transcript hierarchies. marked_pseudogene_loci counts gene or pseudogene features with explicit evidence in the file. Zero marks do not prove that a genome lacks pseudogenes. Outside-CDS sequence includes RNA loci and unannotated bases.
 
-## 3. Optional mobile element, pseudogene and BGC coverage
+## 7. Choose additional analyses by input
+
+| Analysis | Required input | Script |
+|---|---|---|
+| Mobile element, pseudogene or BGC coverage | Existing feature annotations for the assembly | `track.py` and `basics.py` |
+| Assembly size and composition comparisons | Multiple FASTA files and a named reference | `compare.py` |
+| ANI | Query and reference FASTA files | `run_optional.sh` with FastANI |
+| Pangenome | Compatible annotated genomes | `run_optional.sh` with Panaroo |
+| Pairwise dN/dS | Aligned orthologous coding sequences | `dnds.py` |
+
+Replace filenames in the optional commands with your actual paths. Run only the sections for which you have the required inputs.
+
+### Optional mobile element, pseudogene and BGC coverage
 
 Use existing calls for this exact assembly. These utilities summarize intervals and do not predict new elements or their functions. Each BED row is sequence ID, zero-based start, exclusive end. Supply one interval per feature when possible. Overlaps count only once within each track. Different tracks may overlap. Missing tracks are omitted. An empty BED means zero supplied intervals, so use it only for a confirmed empty result.
 
     python3 track.py elements.gff3 --feature mobile_genetic_element > mobile.bed
-    python3 track.py annotation.gff3 --feature pseudogene > pseudo.bed
-    python3 -m pip install biopython==1.89
+    python3 track.py input/annotation.gff3 --feature pseudogene > pseudo.bed
     python3 track.py full_assembly.gbk --antismash > regions.bed
-    python3 basics.py assembly.fasta --gff annotation.gff3 --track mobile mobile.bed --track pseudo pseudo.bed --track BGC regions.bed > coverage.tsv
+    python3 basics.py input/contigs.fasta --gff input/annotation.gff3 --track mobile mobile.bed --track pseudo pseudo.bed --track BGC regions.bed > coverage.tsv
 
 Choose actual GFF3 column 3 values. Repeat --feature for multiple types. The pseudogene conversion command requires literal pseudogene feature rows. Gene rows with pseudo=true are counted by basics.py instead. For antiSMASH use the whole assembly GenBank result with region features, never isolated region files with local coordinates. Split locations contribute multiple intervals. Interval counts are not necessarily distinct biological elements. After a conversion error discard the redirected file.
 
-## 4. Compare assemblies only when you choose a reference
+### Compare assemblies only when you choose a reference
 
     python3 compare.py compare samples.tsv --reference "$REFERENCE_ID" > comparison.tsv
 
@@ -49,7 +117,7 @@ Create samples.tsv and set REFERENCE_ID to the reference sample name. Use tab-se
 
 shorter_than_reference_pct = 100 × (reference span − sample span) / reference span. Negative values indicate a larger assembly. Differences ending in pp are sample minus reference in percentage points. These measurements do not demonstrate evolutionary genome reduction. Assess missing sequence and shared ancestry before drawing conclusions.
 
-## 5. ANI and pangenome
+### ANI and pangenome
 
 The Bash wrapper requires separate external installations. Use a new output directory for every run. If you already have results, skip the external commands. No reference sets are downloaded.
 
@@ -74,21 +142,21 @@ To summarize existing results, use the following commands.
 
 Formats: five-column tab-separated FastANI output without header and Panaroo gene_presence_absence.Rtab with one binary column per genome.
 
-## 6. dN/dS (selection ratio)
+### dN/dS (selection ratio)
 
 If you have dN and dS estimates already, create rates.tsv with tab-separated column headers comparison, dN and dS. Supply substitution rates per site, not raw mutation counts.
 
     python3 compare.py rates rates.tsv > ratios.tsv
 
-For pairwise estimates, install Biopython as in section 3. Supply two aligned orthologous coding sequences in each FASTA. Use full codons, uppercase ACGT, no gaps or stop codons. Choose the verified genetic code. Set GENETIC_CODE to the corresponding NCBI translation table number.
+For pairwise estimates, install Biopython as in step 2. Supply two aligned orthologous coding sequences in each FASTA. Use full codons, uppercase ACGT, no gaps or stop codons. Choose the verified genetic code. Set GENETIC_CODE to the corresponding NCBI translation table number.
 
     python3 dnds.py --code "$GENETIC_CODE" alignment.fa > estimates.tsv
 
 NG86 is a descriptive pairwise estimator. It does not select orthologs, align sequences or test for selection. Undefined or saturated estimates are marked NA. Zero dS gives no ratio. Small dS can make the ratio unstable.
 
-## 7. Items requiring clarification
+## Scope and limitations
 
-No hybridization or chemistry result is inferred. In situ DNA hybridization requires experimental data. If digital DNA–DNA hybridization is intended, use an independent dDDH report with the reference, method, estimate and confidence interval. ANI cannot substitute for that report. Chemotaxonomic measurements require a specified chemical trait and assay. Genomic predictions alone cannot establish chemical composition. No external upload is included.
+The scripts do not assess completeness or contamination, discover pseudogenes de novo or predict BGCs. No hybridization or chemistry result is inferred. In situ DNA hybridization requires experimental data. If digital DNA–DNA hybridization is intended, use an independent dDDH report with the reference, method, estimate and confidence interval. ANI cannot substitute for that report. Chemotaxonomic measurements require a specified chemical trait and assay. Genomic predictions alone cannot establish chemical composition. No external upload is included.
 
 ## Formats and documentation
 
