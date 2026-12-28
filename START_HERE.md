@@ -14,17 +14,34 @@ ls -lh
 
 Check for `basics.py`, `coding.py`, `compare.py`, `dnds.py`, `track.py`, `run_optional.sh` and this guide. Run all commands from the repository directory.
 
-## 2. Set up Python
+## 2. Use your existing Conda environment
 
-The basic FASTA and GFF3 reports use only Python 3.9 or later. For the full Python setup, run these commands once with Conda installed.
+If your prompt already shows `(bioinfo)`, continue in that terminal. You can check the active environment and Python interpreter without changing anything.
 
 ```bash
-conda create -n bacterial_wgs python=3.11 pip -y
-conda activate bacterial_wgs
-python3 -m pip install pyrodigal==3.7.1 biopython==1.89
+echo "$CONDA_DEFAULT_ENV"
+python3 -c 'import sys; print(sys.executable); print(sys.version)'
 ```
 
-In a new terminal, return to the repository directory and run `conda activate bacterial_wgs`. Pyrodigal is used for step 5. Biopython is used for GenBank conversion and pairwise dN/dS.
+Confirm that the interpreter belongs to the active environment and is Python 3.9 or newer. **Steps 4 and 6 use only the Python standard library.** Go straight to step 3 for the basic reports.
+
+### Optional dependencies
+
+Check only the package you need. Pyrodigal is used for step 5. Biopython is used for GenBank conversion and pairwise dN/dS.
+
+```bash
+python3 -c 'import pyrodigal; print(pyrodigal.__version__)'
+python3 -c 'import Bio; print(Bio.__version__)'
+```
+
+If a required package is missing, run only its installation command in the active environment. Review the proposed changes before accepting. If the package is already installed, skip its installation.
+
+```bash
+conda install -c conda-forge -c bioconda pyrodigal
+conda install -c conda-forge biopython
+```
+
+The scripts were checked with Pyrodigal 3.7.1 and Biopython 1.89. Record the versions you use.
 
 ## 3. Prepare the input and results folders
 
@@ -119,19 +136,13 @@ shorter_than_reference_pct = 100 × (reference span − sample span) / reference
 
 ### ANI and pangenome
 
-The Bash wrapper requires separate external installations. Use a new output directory for every run. If you already have results, skip the external commands. No reference sets are downloaded.
+The Bash wrapper uses the executables on your current PATH. Check for the tool you need with `command -v fastANI` or `command -v panaroo`. If it is missing, use `conda install -c conda-forge -c bioconda fastani` or `conda install -c conda-forge -c bioconda panaroo` in the active environment and review the proposed changes. Use a new output directory for every run. If you already have results, skip the external commands. No reference sets are downloaded.
 
-    conda create -n ani-tool -c conda-forge -c bioconda fastani
-    conda activate ani-tool
     bash run_optional.sh ani ani_out query.fa ref1.fa ref2.fa
-    conda deactivate
 
 Read ani_out/ani.tsv. ANI_pct and the matched fraction of query fragments are separate columns. Compare refs.txt with returned pairs. Unreported pairs have no estimate. The calculation is directional. Use uncompressed FASTA paths.
 
-    conda create -n pan-tool -c conda-forge -c bioconda panaroo
-    conda activate pan-tool
     bash run_optional.sh pan pan_out moderate A.gff B.gff C.gff
-    conda deactivate
 
 Use distinct, consistently annotated Panaroo-compatible Prokka-style GFF3 files with embedded FASTA and unique basenames. Select strict, moderate or sensitive explicitly. Record your choice and installed tool versions. Strict core means a family present in every supplied genome. Shared accessory excludes families unique to one genome. Read pan_out/pan.tsv. Family counts depend on the supplied genomes.
 
@@ -148,7 +159,7 @@ If you have dN and dS estimates already, create rates.tsv with tab-separated col
 
     python3 compare.py rates rates.tsv > ratios.tsv
 
-For pairwise estimates, install Biopython as in step 2. Supply two aligned orthologous coding sequences in each FASTA. Use full codons, uppercase ACGT, no gaps or stop codons. Choose the verified genetic code. Set GENETIC_CODE to the corresponding NCBI translation table number.
+For pairwise estimates, check Biopython as in step 2. Supply two aligned orthologous coding sequences in each FASTA. Use full codons, uppercase ACGT, no gaps or stop codons. Choose the verified genetic code. Set GENETIC_CODE to the corresponding NCBI translation table number.
 
     python3 dnds.py --code "$GENETIC_CODE" alignment.fa > estimates.tsv
 
